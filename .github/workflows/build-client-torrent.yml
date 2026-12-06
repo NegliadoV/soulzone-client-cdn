@@ -1,0 +1,40 @@
+name: Build Hybrid Client Torrent (WebSeed + P2P)
+
+on:
+  workflow_dispatch:
+    inputs:
+      workers:
+        description: 'Parallel download workers'
+        required: false
+        default: '16'
+
+permissions:
+  contents: write
+
+jobs:
+  build-torrent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Self-test streaming piece slicer
+        run: python3 build_client_torrent.py --selftest
+
+      - name: Stream all 50 shards in RAM, verify SHA-256, build & upload .torrent
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 build_client_torrent.py \
+            --manifest https://github.com/NegliadoV/soulzone-client-cdn/releases/download/client-v1/bootstrap_manifest.txt \
+            --build-torrent \
+            --upload-torrent \
+            --output STALKER-SoulZone-MMO-Client.torrent \
+            --workers "${{ github.event.inputs.workers || '16' }}"
+
+      - name: Verify built .torrent against live https://soulzone.bar/torrent-cdn/ WebSeed
+        run: python3 build_client_torrent.py --verify-torrent STALKER-SoulZone-MMO-Client.torrent
